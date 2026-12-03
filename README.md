@@ -1,11 +1,21 @@
 # Agent Harness
 
-A small, model-neutral execution loop for keeping an objective active until a separately supplied verifier observes that all completion criteria are satisfied.
+## Start here
+
+Keep an AI task running until a separate verifier observes that its completion criteria are satisfied. Requires Git and Python 3.11+; no account or third-party runtime dependency.
 
 ```sh
+git clone https://github.com/rrglab/agent-harness.git
+cd agent-harness
 python3 -m unittest discover -s tests -v
 python3 -m examples.verify_file
 ```
+
+The demo deliberately makes a premature completion claim, then verifies a real file on the second attempt. Use the worker and verifier interfaces demonstrated in examples/verify_file.py; VERIFIED is conditional on your verifier. No model or API key is required.
+
+**Using an AI agent?** Give it the [agent instructions](AGENTS.md).
+
+A small, model-neutral execution loop for keeping an objective active until a separately supplied verifier observes that all completion criteria are satisfied.
 
 Requires Python 3.11+. No third-party dependencies, provider accounts, credentials, automatic network requests, or installation steps.
 
