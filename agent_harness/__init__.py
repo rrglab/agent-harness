@@ -59,22 +59,33 @@ Verifier = Callable[[Objective], tuple[Observation, ...]]
 
 
 def run(objective: Objective, worker: Worker, verifier: Verifier,
-        *, max_attempts: int = 3) -> Receipt:
+        *, max_attempts: int = 3, resume: Receipt | None = None) -> Receipt:
     """Stop only after all criteria pass a fresh, operator-selected check.
 
+    The attempt budget applies to this invocation, not the objective lifetime.
+    An EXHAUSTED receipt can be supplied to resume the same objective.
     The verifier reads actual outcomes independently of the worker claim.
     This library does not authenticate callbacks, enforce time/cost limits,
     sandbox code or guarantee verifier independence.
     """
-    if type(max_attempts) is not int or not 1 <= max_attempts <= 1000:
-        raise ValueError("max_attempts must be an integer between 1 and 1000")
+    if type(max_attempts) is not int or max_attempts < 1:
+        raise ValueError("max_attempts must be a positive integer")
     if worker is verifier:
         raise ValueError("worker and verifier must be separate callbacks")
     if not isinstance(objective, Objective):
         raise TypeError("objective required")
     observations: tuple[Observation, ...] = ()
     claimed = False
-    for number in range(1, max_attempts + 1):
+    completed_attempts = 0
+    if resume is not None:
+        if (not isinstance(resume, Receipt) or resume.objective != objective
+                or resume.outcome is not Outcome.EXHAUSTED
+                or type(resume.attempts) is not int or resume.attempts < 1):
+            raise ValueError("resume requires an exhausted receipt for the same objective")
+        completed_attempts = resume.attempts
+        observations = resume.observations
+        claimed = resume.claimed_complete
+    for number in range(completed_attempts + 1, completed_attempts + max_attempts + 1):
         try:
             claim = worker(Attempt(number, objective, observations))
             if not isinstance(claim, Claim) or type(claim.completed) is not bool:
@@ -103,5 +114,5 @@ def run(objective: Objective, worker: Worker, verifier: Verifier,
                 and all(item.passed for item in observations)):
             return Receipt(objective, Outcome.VERIFIED, number, claimed, observations,
                            "ALL_CRITERIA_VERIFIED")
-    return Receipt(objective, Outcome.EXHAUSTED, max_attempts, claimed, observations,
+    return Receipt(objective, Outcome.EXHAUSTED, completed_attempts + max_attempts, claimed, observations,
                    "ATTEMPT_LIMIT")
