@@ -32,3 +32,18 @@ Outcomes: VERIFIED (all current criteria passed), EXHAUSTED (attempt limit), BLO
 This is a reusable execution primitive, not a full autonomous agent platform. The caller must supply trusted worker and verifier implementations, establish genuine verifier independence, and enforce authorization, resource limits, persistence, process isolation and external effects outside this library. The attempt limit is not a time, token or financial budget. VERIFIED is conditional on the supplied verifier and does not constitute independent attestation or proof of business value.
 
 Original public reference implementation from REHT Research Group. Apache-2.0.
+
+### Evidence-bound reflection
+
+An optional `reflector(attempt, claim, observations)` callback can turn a failed
+verification into a proposed correction for the next attempt. Only the latest
+reflection is passed to the worker; exhausted receipts preserve it for resume.
+A successful check never invokes the reflector. Reflections are untrusted
+advice, not evidence, permission or verification. The caller controls model
+choice, sensitive inputs, persistence and resource budgets. A reflector error
+returns BLOCKED rather than inventing a lesson.
+
+Inspired by Shinn et al., *Reflexion: Language Agents with Verbal Reinforcement
+Learning* (NeurIPS 2023), https://arxiv.org/abs/2303.11366.
+This is an independent implementation of the feedback pattern, not a claim
+of benchmark replication or proven learning improvement.

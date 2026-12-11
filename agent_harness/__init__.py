@@ -36,6 +36,7 @@ class Attempt:
     number: int
     objective: Objective
     previous_observations: tuple[Observation, ...]
+    previous_reflection: str | None = None
 
 
 @dataclass(frozen=True)
@@ -52,14 +53,17 @@ class Receipt:
     claimed_complete: bool
     observations: tuple[Observation, ...]
     reason: str
+    reflection: str | None = None
 
 
 Worker = Callable[[Attempt], Claim]
 Verifier = Callable[[Objective], tuple[Observation, ...]]
+Reflector = Callable[[Attempt, Claim, tuple[Observation, ...]], str]
 
 
 def run(objective: Objective, worker: Worker, verifier: Verifier,
-        *, max_attempts: int = 3, resume: Receipt | None = None) -> Receipt:
+        *, max_attempts: int = 3, resume: Receipt | None = None,
+        reflector: Reflector | None = None) -> Receipt:
     """Stop only after all criteria pass a fresh, operator-selected check.
 
     The attempt budget applies to this invocation, not the objective lifetime.
@@ -76,6 +80,7 @@ def run(objective: Objective, worker: Worker, verifier: Verifier,
         raise TypeError("objective required")
     observations: tuple[Observation, ...] = ()
     claimed = False
+    reflection: str | None = None
     completed_attempts = 0
     if resume is not None:
         if (not isinstance(resume, Receipt) or resume.objective != objective
@@ -85,9 +90,11 @@ def run(objective: Objective, worker: Worker, verifier: Verifier,
         completed_attempts = resume.attempts
         observations = resume.observations
         claimed = resume.claimed_complete
+        reflection = resume.reflection
     for number in range(completed_attempts + 1, completed_attempts + max_attempts + 1):
         try:
-            claim = worker(Attempt(number, objective, observations))
+            attempt = Attempt(number, objective, observations, reflection)
+            claim = worker(attempt)
             if not isinstance(claim, Claim) or type(claim.completed) is not bool:
                 raise ValueError("INVALID_WORKER_CLAIM")
             claimed = claim.completed
@@ -114,5 +121,15 @@ def run(objective: Objective, worker: Worker, verifier: Verifier,
                 and all(item.passed for item in observations)):
             return Receipt(objective, Outcome.VERIFIED, number, claimed, observations,
                            "ALL_CRITERIA_VERIFIED")
+        if reflector is not None:
+            try:
+                reflection = reflector(attempt, claim, observations)
+                if not isinstance(reflection, str) or not reflection.strip():
+                    raise ValueError("INVALID_REFLECTION")
+            except Exception:
+                return Receipt(objective, Outcome.BLOCKED, number, claimed, observations,
+                               "REFLECTOR_ERROR")
+        else:
+            reflection = None
     return Receipt(objective, Outcome.EXHAUSTED, completed_attempts + max_attempts, claimed, observations,
-                   "ATTEMPT_LIMIT")
+                   "ATTEMPT_LIMIT", reflection)
