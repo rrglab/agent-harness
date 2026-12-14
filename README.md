@@ -31,7 +31,7 @@ Outcomes: VERIFIED (all current criteria passed), EXHAUSTED (attempt limit), BLO
 
 This is a reusable execution primitive, not a full autonomous agent platform. The caller must supply trusted worker and verifier implementations, establish genuine verifier independence, and enforce authorization, resource limits, persistence, process isolation and external effects outside this library. The attempt limit is not a time, token or financial budget. VERIFIED is conditional on the supplied verifier and does not constitute independent attestation or proof of business value.
 
-Original public reference implementation from REHT Research Group. Apache-2.0.
+Original public reference implementation from REHT Research Group. [RSAL 1.0](LICENSE), source-available.
 
 ### Evidence-bound reflection
 
@@ -47,3 +47,6 @@ Inspired by Shinn et al., *Reflexion: Language Agents with Verbal Reinforcement
 Learning* (NeurIPS 2023), https://arxiv.org/abs/2303.11366.
 This is an independent implementation of the feedback pattern, not a claim
 of benchmark replication or proven learning improvement.
+
+## Licensing (prospective)
+[RSAL 1.0](LICENSE): up to two commercial human users free; from the third a commercial license is required for RSAL-covered material. AI agents do not count. Prior Apache-2.0 grants and third-party terms remain valid. [Paid subscriptions](https://github.com/rrglab/rrglab/blob/main/COMMERCIAL-SUBSCRIPTION-POLICY.txt).
