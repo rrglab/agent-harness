@@ -1,1 +1,116 @@
-import sys\nimport types\nimport unittest\n\nfrom agent_harness.effect_gate import EffectGate, FrozenEffect\nfrom agent_harness.mcp import MCPTool, build_mcp_app\n\n\nclass _FakeMCP:\n    def __init__(self):\n        self.tools = []\n\n    def tool(self, function):\n        self.tools.append(function)\n        return function\n\n\nclass _FakeFastAPI:\n    instances = []\n\n    def __init__(self):\n        self.state = types.SimpleNamespace()\n        self.mcp_calls = []\n        self.server = _FakeMCP()\n        self.mcp = self._mcp\n        self.instances.append(self)\n\n    def _mcp(self, path, auth=None):\n        self.mcp_calls.append((path, auth))\n        return self.server\n\n\nclass MCPTests(unittest.TestCase):\n    def setUp(self):\n        self.previous_fastapi = sys.modules.get("fastapi")\n        fake = types.ModuleType("fastapi")\n        fake.FastAPI = _FakeFastAPI\n        sys.modules["fastapi"] = fake\n\n    def tearDown(self):\n        if self.previous_fastapi is None:\n            sys.modules.pop("fastapi", None)\n        else:\n            sys.modules["fastapi"] = self.previous_fastapi\n\n    def test_read_only_tool_is_exposed_at_declared_path(self):\n        def inspect() -> dict:\n            return {"status": "observed"}\n\n        app = build_mcp_app(\n            [MCPTool("inspect", inspect, "Inspect current observed state.")],\n            path="/assistant",\n            public_url="https://example.test",\n        )\n\n        self.assertEqual(app.mcp_calls, [("/assistant", None)])\n        self.assertEqual([tool.__name__ for tool in app.server.tools], ["inspect"])\n        self.assertEqual(app.server.tools[0](), {"status": "observed"})\n        self.assertEqual(app.state.fastapi_public_url, "https://example.test")\n\n    def test_side_effect_tool_requires_mcp_authentication(self):\n        with self.assertRaisesRegex(ValueError, "auth provider"):\n            build_mcp_app(\n                [MCPTool("execute", lambda: None, "Execute an action.", side_effect=True)]\n            )\n\n    def test_authentication_is_forwarded_to_mcp_server(self):\n        auth = object()\n        app = build_mcp_app(\n            [MCPTool("execute", lambda: "ok", "Execute an authorized action.", side_effect=True)],\n            auth=auth,\n        )\n        self.assertEqual(app.mcp_calls, [("/mcp", auth)])\n\n    def test_invalid_tool_contract_is_rejected_before_app_creation(self):\n        with self.assertRaisesRegex(ValueError, "description"):\n            build_mcp_app([MCPTool("inspect", lambda: None, "")])\n\n    def test_side_effect_passes_through_execution_gate_before_handler(self):\n        events = []\n\n        def handler(**kwargs):\n            events.append(("handler", kwargs))\n            return "done"\n\n        def authorize(effect: FrozenEffect):\n            events.append(("authorized", effect.tool, effect.arguments))\n            return lambda: handler(**effect.arguments)\n\n        gate = EffectGate(authorize)\n        app = build_mcp_app(\n            [MCPTool("execute", handler, "Execute an action.", side_effect=True)],\n            auth=object(),\n            execution_gate=gate,\n        )\n\n        self.assertEqual(app.server.tools[0](target="resource-1"), "done")\n        self.assertEqual(events[0], ("authorized", "execute", {"target": "resource-1"}))\n        self.assertEqual(events[1], ("handler", {"target": "resource-1"}))\n\n    def test_gate_denial_prevents_side_effect_handler(self):\n        called = []\n        gate = EffectGate(lambda _: (_ for _ in ()).throw(PermissionError("revoked")))\n        app = build_mcp_app(\n            [MCPTool("execute", lambda: called.append(True), "Execute an action.", side_effect=True)],\n            auth=object(),\n            execution_gate=gate,\n        )\n\n        with self.assertRaisesRegex(PermissionError, "revoked"):\n            app.server.tools[0]()\n        self.assertEqual(called, [])\n\n\nif __name__ == "__main__":\n    unittest.main()\n
+import sys
+import types
+import unittest
+
+from agent_harness.effect_gate import EffectGate, FrozenEffect
+from agent_harness.mcp import MCPTool, build_mcp_app
+
+
+class _FakeMCP:
+    def __init__(self):
+        self.tools = []
+
+    def tool(self, function):
+        self.tools.append(function)
+        return function
+
+
+class _FakeFastAPI:
+    instances = []
+
+    def __init__(self):
+        self.state = types.SimpleNamespace()
+        self.mcp_calls = []
+        self.server = _FakeMCP()
+        self.mcp = self._mcp
+        self.instances.append(self)
+
+    def _mcp(self, path, auth=None):
+        self.mcp_calls.append((path, auth))
+        return self.server
+
+
+class MCPTests(unittest.TestCase):
+    def setUp(self):
+        self.previous_fastapi = sys.modules.get("fastapi")
+        fake = types.ModuleType("fastapi")
+        fake.FastAPI = _FakeFastAPI
+        sys.modules["fastapi"] = fake
+
+    def tearDown(self):
+        if self.previous_fastapi is None:
+            sys.modules.pop("fastapi", None)
+        else:
+            sys.modules["fastapi"] = self.previous_fastapi
+
+    def test_read_only_tool_is_exposed_at_declared_path(self):
+        def inspect() -> dict:
+            return {"status": "observed"}
+
+        app = build_mcp_app(
+            [MCPTool("inspect", inspect, "Inspect current observed state.")],
+            path="/assistant",
+            public_url="https://example.test",
+        )
+
+        self.assertEqual(app.mcp_calls, [("/assistant", None)])
+        self.assertEqual([tool.__name__ for tool in app.server.tools], ["inspect"])
+        self.assertEqual(app.server.tools[0](), {"status": "observed"})
+        self.assertEqual(app.state.fastapi_public_url, "https://example.test")
+
+    def test_side_effect_tool_requires_mcp_authentication(self):
+        with self.assertRaisesRegex(ValueError, "auth provider"):
+            build_mcp_app(
+                [MCPTool("execute", lambda: None, "Execute an action.", side_effect=True)]
+            )
+
+    def test_authentication_is_forwarded_to_mcp_server(self):
+        auth = object()
+        app = build_mcp_app(
+            [MCPTool("execute", lambda: "ok", "Execute an authorized action.", side_effect=True)],
+            auth=auth,
+        )
+        self.assertEqual(app.mcp_calls, [("/mcp", auth)])
+
+    def test_invalid_tool_contract_is_rejected_before_app_creation(self):
+        with self.assertRaisesRegex(ValueError, "description"):
+            build_mcp_app([MCPTool("inspect", lambda: None, "")])
+
+    def test_side_effect_passes_through_execution_gate_before_handler(self):
+        events = []
+
+        def handler(**kwargs):
+            events.append(("handler", kwargs))
+            return "done"
+
+        def authorize(effect: FrozenEffect):
+            events.append(("authorized", effect.tool, effect.arguments))
+            return lambda: handler(**effect.arguments)
+
+        gate = EffectGate(authorize)
+        app = build_mcp_app(
+            [MCPTool("execute", handler, "Execute an action.", side_effect=True)],
+            auth=object(),
+            execution_gate=gate,
+        )
+
+        self.assertEqual(app.server.tools[0](target="resource-1"), "done")
+        self.assertEqual(events[0], ("authorized", "execute", {"target": "resource-1"}))
+        self.assertEqual(events[1], ("handler", {"target": "resource-1"}))
+
+    def test_gate_denial_prevents_side_effect_handler(self):
+        called = []
+        gate = EffectGate(lambda _: (_ for _ in ()).throw(PermissionError("revoked")))
+        app = build_mcp_app(
+            [MCPTool("execute", lambda: called.append(True), "Execute an action.", side_effect=True)],
+            auth=object(),
+            execution_gate=gate,
+        )
+
+        with self.assertRaisesRegex(PermissionError, "revoked"):
+            app.server.tools[0]()
+        self.assertEqual(called, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
