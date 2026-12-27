@@ -78,6 +78,18 @@ returns BLOCKED rather than inventing a lesson.
 Inspired by Shinn et al., *Reflexion: Language Agents with Verbal Reinforcement Learning* (NeurIPS 2023), https://arxiv.org/abs/2303.11366.
 This is an independent implementation of the feedback pattern, not a claim of benchmark replication or proven learning improvement.
 
+## Adopted adaptation controls
+
+`agent_harness.adaptation` provides dependency-free control-plane primitives:
+
+- fact fingerprints prevent repeated messages from becoming false independent evidence;
+- `MemoryStore` distinguishes `INCOGNITO`, `FORGET`, and `WITHHOLD`;
+- `RuntimeController` is scoped to one decision boundary;
+- `BudgetDistribution` evaluates expected success under an explicit sampling budget;
+- `CompiledContext` binds an opaque compiled representation to a source digest and retains a replay fallback.
+
+These primitives do not claim model learning, latent-state portability, verifier independence or physical resource measurement. Callers must supply those proofs.
+
 ## Licensing (prospective)
 
 [RSAL 1.0](LICENSE): up to two commercial human users free; from the third a commercial license is required for RSAL-covered material. AI agents do not count. Prior Apache-2.0 grants and third-party terms remain valid. [Paid subscriptions](https://github.com/rrglab/rrglab/blob/main/COMMERCIAL-SUBSCRIPTION-POLICY.txt).
