@@ -17,7 +17,39 @@ The demo deliberately makes a premature completion claim, then verifies a real f
 
 A small, model-neutral execution loop for keeping an objective active until a separately supplied verifier observes that all completion criteria are satisfied.
 
-Requires Python 3.11+. No third-party dependencies, provider accounts, credentials, automatic network requests, or installation steps.
+Requires Python 3.11+. No third-party runtime dependencies, provider accounts, credentials, automatic network requests, or installation steps.
+
+## Optional FastAPI MCP port
+
+The package can expose explicitly classified Python functions through FastAPI's MCP endpoint without changing the dependency-free core:
+
+```sh
+python3 -m pip install -e ".[mcp]"
+```
+
+```python
+from agent_harness.mcp import MCPTool, build_mcp_app
+
+app = build_mcp_app(
+    [
+        MCPTool(
+            "inspect_state",
+            inspect_state,
+            "Inspect current observed state.",
+            side_effect=False,
+        ),
+        MCPTool(
+            "execute_action",
+            execute_action,
+            "Execute an action after mandate validation.",
+            side_effect=True,
+        ),
+    ],
+    auth=fastmcp_auth_provider,
+)
+```
+
+The MCP layer is transport and discovery only. Side-effecting tools require a FastMCP authentication provider because FastAPI route dependencies do not automatically protect MCP tools. Mandate checks, authorization scope, revocation, execution and independent verification remain in the application's control plane. Read-only tools can be used without an auth provider for local testing.
 
 ## Execution contract
 
@@ -43,10 +75,9 @@ advice, not evidence, permission or verification. The caller controls model
 choice, sensitive inputs, persistence and resource budgets. A reflector error
 returns BLOCKED rather than inventing a lesson.
 
-Inspired by Shinn et al., *Reflexion: Language Agents with Verbal Reinforcement
-Learning* (NeurIPS 2023), https://arxiv.org/abs/2303.11366.
-This is an independent implementation of the feedback pattern, not a claim
-of benchmark replication or proven learning improvement.
+Inspired by Shinn et al., *Reflexion: Language Agents with Verbal Reinforcement Learning* (NeurIPS 2023), https://arxiv.org/abs/2303.11366.
+This is an independent implementation of the feedback pattern, not a claim of benchmark replication or proven learning improvement.
 
 ## Licensing (prospective)
+
 [RSAL 1.0](LICENSE): up to two commercial human users free; from the third a commercial license is required for RSAL-covered material. AI agents do not count. Prior Apache-2.0 grants and third-party terms remain valid. [Paid subscriptions](https://github.com/rrglab/rrglab/blob/main/COMMERCIAL-SUBSCRIPTION-POLICY.txt).
