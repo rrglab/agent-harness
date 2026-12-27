@@ -1,1 +1,54 @@
-"""Execution-boundary hook used by the optional MCP adapter.\n\nThe gate is application-owned. FastAPI/FastMCP authenticates the request;\nthis hook decides whether the exact side effect may be released.\n"""\n\nfrom __future__ import annotations\n\nfrom dataclasses import dataclass\nfrom typing import Any, Callable, Mapping, Protocol\n\n\nclass ExecutionGate(Protocol):\n    def execute(\n        self,\n        *,\n        tool: str,\n        arguments: Mapping[str, Any],\n        execute: Callable[[], Any],\n    ) -> Any:\n        """Authorize and execute one frozen side effect."""\n\n\n@dataclass(frozen=True)\nclass FrozenEffect:\n    tool: str\n    arguments: dict[str, Any]\n\n\nclass EffectGate:\n    """Adapter for mandate/revocation/verification control planes.\n\n    authorize must return a callable that executes the already-frozen\n    effect, or raise to deny it. The handler is never called before that point.\n    """\n\n    def __init__(\n        self,\n        authorize: Callable[[FrozenEffect], Callable[[], Any]],\n    ) -> None:\n        self._authorize = authorize\n\n    def execute(\n        self,\n        *,\n        tool: str,\n        arguments: Mapping[str, Any],\n        execute: Callable[[], Any],\n    ) -> Any:\n        frozen = FrozenEffect(tool=tool, arguments=dict(arguments))\n        release = self._authorize(frozen)\n        if not callable(release):\n            raise PermissionError("execution gate did not return a release callable")\n        return release()\n
+"""Execution-boundary hook used by the optional MCP adapter.
+
+The gate is application-owned. FastAPI/FastMCP authenticates the request;
+this hook decides whether the exact side effect may be released.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Callable, Mapping, Protocol
+
+
+class ExecutionGate(Protocol):
+    def execute(
+        self,
+        *,
+        tool: str,
+        arguments: Mapping[str, Any],
+        execute: Callable[[], Any],
+    ) -> Any:
+        """Authorize and execute one frozen side effect."""
+
+
+@dataclass(frozen=True)
+class FrozenEffect:
+    tool: str
+    arguments: dict[str, Any]
+
+
+class EffectGate:
+    """Adapter for mandate/revocation/verification control planes.
+
+    authorize must return a callable that executes the already-frozen
+    effect, or raise to deny it. The handler is never called before that point.
+    """
+
+    def __init__(
+        self,
+        authorize: Callable[[FrozenEffect], Callable[[], Any]],
+    ) -> None:
+        self._authorize = authorize
+
+    def execute(
+        self,
+        *,
+        tool: str,
+        arguments: Mapping[str, Any],
+        execute: Callable[[], Any],
+    ) -> Any:
+        frozen = FrozenEffect(tool=tool, arguments=dict(arguments))
+        release = self._authorize(frozen)
+        if not callable(release):
+            raise PermissionError("execution gate did not return a release callable")
+        return release()
