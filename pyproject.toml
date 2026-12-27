@@ -11,5 +11,8 @@ requires-python = ">=3.11"
 license = {file = "LICENSE"}
 dependencies = []
 
+[project.optional-dependencies]
+mcp = ["fastapi[mcp]>=0.169.0"]
+
 [tool.setuptools.packages.find]
 include = ["agent_harness"]
